@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # zmachine - saving and restoring: Quetzal files and undo.
 # Spliced into zmachine.j via include - not a standalone module.
@@ -15,7 +15,7 @@
  *   fs.writeBytes("game.qzl", zmachine.saveData($m));
  *   $m = zmachine.resume($m, true);
  */
-export func saveData(m as Machine) {
+export func saveData(m as Machine) as bytes {
     if ($m.waitOn != WAIT_SAVE) {
         fail("the story is waiting for " + waitName($m.waitOn) + ", not for a save");
     }
@@ -30,7 +30,7 @@ export func saveData(m as Machine) {
  * @return {Machine} the machine, waiting again
  * @throws {Error} when the machine is not waiting for a save or a restore
  */
-export func resume(m as Machine, ok as bool) {
+export func resume(m as Machine, ok as bool) as Machine {
     def done as bool init $ok;
     if ($m.waitOn == WAIT_RESTORE) {
         $done = false;
@@ -53,7 +53,7 @@ export func resume(m as Machine, ok as bool) {
  * @return {Machine} the restored machine, waiting again
  * @throws {Error} when the machine is not waiting for a restore, or the file is not a save of this story; the machine passed in is unchanged, so `resume(m, false)` still turns the restore down
  */
-export func restore(m as Machine, data as bytes) {
+export func restore(m as Machine, data as bytes) as Machine {
     if ($m.waitOn != WAIT_RESTORE) {
         fail("the story is waiting for " + waitName($m.waitOn) + ", not for a restore");
     }

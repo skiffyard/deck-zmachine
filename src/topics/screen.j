@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # zmachine - output streams, the two windows and the status line.
 # Spliced into zmachine.j via include - not a standalone module.
@@ -14,7 +14,7 @@
  *   $m = zmachine.send($m, "open mailbox");
  *   io.printf("%s", zmachine.output($m));
  */
-export func output(m as Machine) {
+export func output(m as Machine) as string {
     return strings.join($m.out, "");
 }
 
@@ -24,7 +24,7 @@ export func output(m as Machine) {
  * @param m {Machine} the machine
  * @return {list of string} the rows; empty when the window is closed
  */
-export func upperWindow(m as Machine) {
+export func upperWindow(m as Machine) as list of string {
     if ($m.version > 3) {
         return $m.upper;
     }

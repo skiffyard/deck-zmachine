@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # zmachine - loading a story, the header and the host settings.
 # Spliced into zmachine.j via include - not a standalone module.
@@ -13,7 +13,7 @@
  * @example
  *   def m as zmachine.Machine init zmachine.load(fs.readBytes("zork1.z3"));
  */
-export func load(story as bytes) {
+export func load(story as bytes) as Machine {
     if (len($story) < 64) {
         fail("not a story file: " + convert.toString(len($story)) +
             " bytes is shorter than the header");
@@ -92,7 +92,7 @@ export func load(story as bytes) {
  * @return {Machine} a fresh machine
  * @throws {Error} when the file is missing or is not a supported story
  */
-export func open(path as string) {
+export func open(path as string) as Machine {
     if (not fs.isFile($path)) {
         fail("no story file at " + $path);
     }
@@ -104,7 +104,7 @@ export func open(path as string) {
  * @param m {Machine} the machine
  * @return {Info} version, release, serial and checksum
  */
-export func info(m as Machine) {
+export func info(m as Machine) as Info {
     def serial as list of string init [];
     for (def i in 0..6) {
         def c as int init $m.story[0x12 + $i];
@@ -129,7 +129,7 @@ export func info(m as Machine) {
  * @return {Machine} the machine with the new size
  * @throws {Error} when a size is out of range
  */
-export func setScreen(m as Machine, columns as int, rows as int) {
+export func setScreen(m as Machine, columns as int, rows as int) as Machine {
     if ($columns < 20 or $columns > 255 or $rows < 1 or $rows > 255) {
         fail("screen size " + convert.toString($columns) + "x" + convert.toString($rows) +
             " is out of range");
@@ -151,7 +151,7 @@ export func setScreen(m as Machine, columns as int, rows as int) {
  * @return {Machine} the machine in seeded mode
  * @throws {Error} when `n` is less than 1
  */
-export func seed(m as Machine, n as int) {
+export func seed(m as Machine, n as int) as Machine {
     if ($n < 1) {
         fail("the seed must be 1 or more");
     }
@@ -168,7 +168,7 @@ export func seed(m as Machine, n as int) {
  * @return {Machine} the machine with the new limit
  * @throws {Error} when `steps` is less than 1
  */
-export func setLimit(m as Machine, steps as int) {
+export func setLimit(m as Machine, steps as int) as Machine {
     if ($steps < 1) {
         fail("the instruction limit must be 1 or more");
     }
