@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # zmachine - decoding and executing instructions.
 # Spliced into zmachine.j via include - not a standalone module.
@@ -19,7 +19,7 @@
  *   def m as zmachine.Machine init zmachine.run(zmachine.open("story.z5"));
  *   io.printf("%s", zmachine.output($m));
  */
-export func run(m as Machine) {
+export func run(m as Machine) as Machine {
     if ($m.waitOn == WAIT_QUIT) {
         fail("the story has ended");
     }
@@ -37,7 +37,7 @@ export func run(m as Machine) {
  * @return {Wait} `Line`, `Key`, `Save`, `Restore` or `Quit`
  * @throws {Error} on a machine that has not been run yet
  */
-export func waiting(m as Machine) {
+export func waiting(m as Machine) as Wait {
     match ($m.waitOn) {
         when WAIT_LINE { return Wait.Line; }
         when WAIT_KEY { return Wait.Key; }
@@ -59,7 +59,7 @@ export func waiting(m as Machine) {
  * @example
  *   $m = zmachine.send($m, "take lamp");
  */
-export func send(m as Machine, text as string) {
+export func send(m as Machine, text as string) as Machine {
     if ($m.waitOn == WAIT_LINE) {
         $m = fillText($m, $text);
         def text2 as int init $m.readText;
@@ -492,7 +492,7 @@ func op1(m as Machine, num as int) {
         when 14 { $m = result($m, peekVar($m, $a)); }
         when 15 {
             if ($m.version <= 4) {
-                $m = result($m, ~ $a);
+                $m = result($m, ~$a);
             } else {
                 $m = call($m, -1);
             }
@@ -649,7 +649,7 @@ func opVar(m as Machine, num as int) {
             $m = result($m, $found);
             $m = branch($m, $found != 0);
         }
-        when 24 { $m = result($m, ~ $a); }
+        when 24 { $m = result($m, ~$a); }
         when 25, 26 { $m = call($m, -1); }
         when 27 {
             def dict as int init 0;
