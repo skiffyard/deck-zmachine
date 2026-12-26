@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # @skiffyard/zmachine
 
 A Z-machine interpreter: plays Infocom™ and Inform games (story files of
@@ -44,28 +41,11 @@ def east as zmachine.Machine init zmachine.send($start, "east");
 Write the calls as `$m = zmachine.send($m, ...)`. Jennifer then moves the
 machine into the call instead of copying its memory.
 
-## Errors
-
-Every failure is an `Error` with `kind` `"zmachine"` (`ERROR_KIND`): a file
-that is not a supported story, a call that does not match what the machine
-waits for, an illegal instruction, a damaged save file, or a game that runs
-more than the instruction limit (`setLimit`) without asking for input. A
-failed call leaves the machine you passed in untouched.
-
-```jennifer
-try {
-    $m = zmachine.restore($m, $data);
-} catch (e) {
-    io.printf("%s\n", $e.message);
-    $m = zmachine.resume($m, false);
-}
-```
-
 ## Speed
 
-A turn of Zork™ I takes 100 to 160 ms with the default `jennifer` binary on a
-desktop machine, and starting the game 35 ms. The Czech conformance suite, about
-400 tests, runs in half a second.
+With the default `jennifer` binary Zork™ I plays at interactive speed, and
+starting a game costs less than a turn. The Czech conformance suite is quick
+enough to run on every change.
 
 ## Contents
 
@@ -74,6 +54,7 @@ desktop machine, and starting the game 35 ms. The Czech conformance suite, about
 | [Playing a story](guide/playing.md) | the loop, what the machine waits for, keys, randomness |
 | [Saving, restoring and undo](guide/saving.md) | Quetzal files, the save and restore waits, undo |
 | [The screen](guide/screen.md) | the lower window, the upper window, the status line |
+| [Errors](guide/errors.md) | the error kind and what raises it |
 | [What is supported](reference/support.md) | versions, opcodes, what is left out, conformance |
 | [Cheatsheet](reference/cheatsheet.md) | every export |
 
