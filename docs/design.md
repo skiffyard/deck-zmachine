@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Design
 
 ## Scope
@@ -44,7 +41,9 @@ Not in scope:
   ask hosts to do the same.
 - **An instruction budget.** `run`, `send` and the other entry points fail
   after a limit of instructions without a wait (`setLimit`, 50,000,000 by
-  default), so a looping game cannot hang the host.
+  default), so a looping game cannot hang the host. Strings and tables count
+  their steps in `work` against the same limit, because one instruction can
+  take 65,535 of them.
 - **Save and restore as round trips.** A `save` opcode stops with the Quetzal
   file already built; the host stores `saveData` and answers with `resume`.
   The dummy bottom frame of the stack chunk is written with zero flags and
@@ -67,13 +66,14 @@ Not in scope:
 
 ## Errors
 
-- Every failure is an `Error` of kind `"zmachine"` (`ERROR_KIND`), message
-  `zmachine: ...`; a fault inside the story adds the program counter.
+- Every failure but the two below is an `Error` of kind `"zmachine"`
+  (`ERROR_KIND`), message `zmachine: ...`; a fault inside the story adds the program counter.
 - Host misuse (the wrong wait state, a bad screen size, a seed below 1) and
   story faults (an illegal opcode, stack underflow, a write outside dynamic
   memory, division by zero, a return from the main routine) both throw.
 - A read past the end of story memory surfaces as the interpreter's own
   index error (kind `"runtime"`), not as kind `"zmachine"`.
+- Too much output in one run is kind `"limit"`.
 - The deck reports no external status or code, so it has no error struct.
 
 ## Security and limits
@@ -84,11 +84,14 @@ Not in scope:
   budget stops a game that never waits.
 - A save file is checked against the running story before it replaces any
   state.
-- Undo depth is fixed at 8 snapshots, bounding memory use.
+- Memory use is bounded: 8 undo snapshots, 65,535 stack words, 65,535 ints of
+  call frames, 1,048,576 characters of output in one run, 255 upper-window
+  rows.
+- Sibling links that loop and a property list without an end are errors.
 
 ## Testing and validation
 
-- One suite, `src/zmachine_test.j`, includes the topic overlays (64 tests).
+- One suite, `src/zmachine_test.j`, includes the topic overlays (76 tests).
 - **Lantern**, the deck's own two-room game (`testdata/lantern.inf`, built as
   versions 3, 5 and 8), exercises line input, keys, the status line, save and
   restore, undo, random numbers and Unicode. It is embedded in the overlays as
@@ -112,6 +115,7 @@ Not in scope:
 - Floor `jennifer >=0.29.0` and `jennifer-tiny >=0.29.0`: the sources follow
   the 0.29.0 formatter (a unary `~` hugs its operand); the UTF-8 codecs of
   `encoding.encode` / `decode` and `strings.replicate` arrived in 0.27.0.
-- Built-in libraries `binary`, `strings`, `convert`, `lists`, `math`, `fs`.
+- Built-in libraries `binary`, `strings`, `convert`, `lists`, `math`, `fs`,
+  `encoding`, `io`.
 - Moving a value into a call in the `$m = f($m, ...)` form, without which
   each instruction would copy the story's memory.

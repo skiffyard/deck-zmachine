@@ -39,7 +39,7 @@ export func resume(m as Machine, ok as bool) as Machine {
     }
     $m.waitOn = WAIT_NONE;
     $m.saved = binary.make(0);
-    $m.out = [];
+    $m = clearOutput($m);
     $m = answerSave($m, $done, 1);
     $m = execute($m);
     return $m;
@@ -51,7 +51,8 @@ export func resume(m as Machine, ok as bool) as Machine {
  * @param m {Machine} the machine
  * @param data {bytes} the Quetzal file
  * @return {Machine} the restored machine, waiting again
- * @throws {Error} when the machine is not waiting for a restore, or the file is not a save of this story; the machine passed in is unchanged, so `resume(m, false)` still turns the restore down
+ * @throws {Error} when the machine is not waiting for a restore, or the file is not a save of this
+ *   story; the machine passed in is unchanged, so `resume(m, false)` still turns the restore down
  */
 export func restore(m as Machine, data as bytes) as Machine {
     if ($m.waitOn != WAIT_RESTORE) {
@@ -59,7 +60,7 @@ export func restore(m as Machine, data as bytes) as Machine {
     }
     $m = readQuetzal($m, $data);
     $m.waitOn = WAIT_NONE;
-    $m.out = [];
+    $m = clearOutput($m);
     $m = answerSave($m, true, 2);
     $m = execute($m);
     return $m;
@@ -235,6 +236,21 @@ func getBE(data as bytes, at as int, size as int) {
 }
 
 /**
+ * The four-letter id at an offset, byte by byte, so any file can be asked.
+ *
+ * @param data {bytes} the buffer, four bytes at least from `at`
+ * @param at {int} the offset
+ * @return {string} four characters
+ */
+func chunkId(data as bytes, at as int) {
+    def out as string init "";
+    for (def i in $at..$at + 4) {
+        $out = $out + convert.fromCodepoint($data[$i]);
+    }
+    return $out;
+}
+
+/**
  * Load a Quetzal file into the machine.
  * @param m {Machine} the machine
  * @param data {bytes} the file
@@ -243,8 +259,7 @@ func getBE(data as bytes, at as int, size as int) {
  */
 func readQuetzal(m as Machine, data as bytes) {
     def n as int init len($data);
-    if ($n < 12 or encoding.decode("utf-8", $data[0..4]) != "FORM" or
-        encoding.decode("utf-8", $data[8..12]) != "IFZS") {
+    if ($n < 12 or chunkId($data, 0) != "FORM" or chunkId($data, 8) != "IFZS") {
         fail("not a Quetzal save file");
     }
     def end as int init math.min($n, 8 + getBE($data, 4, 4));
@@ -255,7 +270,7 @@ func readQuetzal(m as Machine, data as bytes) {
     def haveMem as bool init false;
     def compressed as bool init true;
     while ($at + 8 <= $end) {
-        def id as string init encoding.decode("utf-8", $data[$at..$at + 4]);
+        def id as string init chunkId($data, $at);
         def size as int init getBE($data, $at + 4, 4);
         if ($at + 8 + $size > $end) {
             fail("the save file is truncated in its " + $id + " chunk");
@@ -290,6 +305,9 @@ func readQuetzal(m as Machine, data as bytes) {
     $m.resultPc = getBE($head, 10, 3);
     $m.tables = [];
     $m.window = 0;
+    if ($m.version <= 3) {
+        $m = split($m, 0);
+    }
     return $m;
 }
 

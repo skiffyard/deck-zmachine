@@ -163,3 +163,38 @@ func testTheEmbeddedLanternIsTheOneInTestdata() {
         testing.assertEqual(open("testdata/" + $name).story, storyBytes($name));
     }
 }
+
+/**
+ * A story of nothing but code, with 1 KB of dynamic memory.
+ * @param v {int} the version
+ * @param code {list of int} the bytes from address 0x400, where it starts
+ * @return {bytes} the story file
+ */
+func bare(v as int, code as list of int) {
+    def s as bytes init binary.make(0x2000);
+    $s[0] = $v;
+    # high memory, first instruction, objects, globals and static memory
+    $s[0x04] = 4;
+    $s[0x06] = 4;
+    $s[0x0a] = 1;
+    $s[0x0c] = 1;
+    $s[0x0e] = 4;
+    # abbreviations
+    $s[0x18] = 3;
+    def at as int init 0x400;
+    for (def b in $code) {
+        $s[$at] = $b;
+        $at = $at + 1;
+    }
+    return $s;
+}
+
+func writeAGlobalInStaticMemory() {
+    def s as bytes init bare(5, [0x0d, 16, 7, 0xba]);
+    $s[0x0c] = 5;
+    run(load($s));
+}
+
+func testGlobalsAreWrittenInDynamicMemoryOnly() {
+    testing.assertThrows("writeAGlobalInStaticMemory", ERROR_KIND);
+}

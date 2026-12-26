@@ -24,7 +24,7 @@ func objectZero() {
 func testTheTree() {
     for (def path in [LANTERN3, LANTERN5]) {
         def m as Machine init story($path);
-        testing.assertEqual(toText($m, shortName($m, HALL)), "Hall");
+        testing.assertEqual(toText($m, shortName($m, HALL).codes), "Hall");
         testing.assertEqual(link($m, LAMP, 0), HALL);
         testing.assertEqual(link($m, HALL, 2), PLAYER);
         testing.assertEqual(link($m, PLAYER, 1), LAMP);
@@ -102,4 +102,28 @@ func testMissingPropertiesUseTheDefaults() {
     $m = storeWord($m, $m.objects + 2 * 9, 77);
     testing.assertEqual(getProp($m, HALL, 10), 77);
     testing.assertThrows("putMissingProperty", ERROR_KIND);
+}
+
+func detachFromALoop() {
+    def m as Machine init story(LANTERN3);
+    # the player is the only child of the hall and its own sibling
+    $m = setLink($m, HALL, 2, PLAYER);
+    $m = setLink($m, PLAYER, 1, PLAYER);
+    $m = setLink($m, LAMP, 0, HALL);
+    detach($m, LAMP);
+}
+
+func readAnEndlessPropertyList() {
+    def m as Machine init load(bare(3, []));
+    # object 1 at 0x13e, its property list at 0x1000: number 31, one byte, on and on
+    $m.mem[0x145] = 0x10;
+    for (def i in 0..200) {
+        $m.mem[0x1001 + $i] = 31;
+    }
+    propAddress($m, 1, 5);
+}
+
+func testDamagedObjectsAreRefused() {
+    testing.assertThrows("detachFromALoop", ERROR_KIND);
+    testing.assertThrows("readAnEndlessPropertyList", ERROR_KIND);
 }

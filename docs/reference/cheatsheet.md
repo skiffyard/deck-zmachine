@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Cheatsheet
 
 Every export. Names are written bare; after
@@ -84,6 +81,8 @@ listed because the type is exported, not for use.
 | `undos as list of Snap` | `save_undo` states |
 | `saved as bytes` | Quetzal file of a pending save |
 | `limit as int` | instructions per call |
+| `work as int` | steps of long instructions in this call |
+| `printed as int` | characters printed in this call |
 
 ### `Snap`
 
@@ -141,4 +140,4 @@ Set them before the first `run`; games read them when they start.
 
 | Name | Value | What it is |
 |---|---:|---|
-| `ERROR_KIND` | `"zmachine"` | the `kind` every `Error` here carries |
+| `ERROR_KIND` | `"zmachine"` | the `kind` of the errors here; too much output is `"limit"` |

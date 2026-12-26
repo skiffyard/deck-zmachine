@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Playing a story
 
 ```jennifer
@@ -78,5 +75,7 @@ switch to that seed, as the Standard asks.
 ## A game that does not stop
 
 The instruction limit (default 50 million) stops a game that loops without
-asking for input. The call throws, and the machine passed in is still the one
-from before it.
+asking for input. Printing a long string or working through a table counts by
+its length. A call may also print at most 1,048,576 characters. Past either
+limit the call throws, and the machine passed in is still the one from before
+it.

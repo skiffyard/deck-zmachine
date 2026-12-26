@@ -115,3 +115,60 @@ func testTheGameUsesStream3() {
     def m as Machine init play(started(LANTERN5), ["stream"]);
     testing.assertEqual(output($m), "Captured 6 characters.\n\n>");
 }
+
+func testTheStatusLineFitsANarrowScreen() {
+    def m as Machine init setScreen(started(LANTERN3), 20, 24);
+    $m = storeWord($m, $m.globals + 2, 100);
+    $m = storeWord($m, $m.globals + 4, 1000);
+    testing.assertEqual(statusLine($m), "Score: 100  Moves: 1");
+}
+
+func testTheUpperWindowPrintsEveryCharacterInItsCell() {
+    # split_window 1, set_window 1, print_char 0, print_char A, print_unicode, quit
+    def code as list of int init [
+        0xea,
+        0x7f,
+        1,
+        0xeb,
+        0x7f,
+        1,
+        0xe5,
+        0x7f,
+        0,
+        0xe5,
+        0x7f,
+        65,
+        0xbe,
+        11,
+        0x3f,
+        0x21,
+        0x92,
+        0xba
+    ];
+    def m as Machine init run(load(bare(5, $code)));
+    testing.assertEqual(len($m.upper[0]), 80);
+    testing.assertTrue(strings.startsWith($m.upper[0], "A→ "));
+}
+
+func testSplitClearsTheUpperWindowInVersion3() {
+    def m as Machine init split(story(LANTERN3), 2);
+    $m.upper[0] = "old";
+    testing.assertEqual(split($m, 2).upper[0], strings.replicate(" ", 80));
+    $m = split(story(LANTERN5), 2);
+    $m.upper[0] = "old";
+    testing.assertEqual(split($m, 2).upper[0], "old");
+    testing.assertEqual(len(split($m, 65535).upper), 255);
+}
+
+func printForEver() {
+    # print_num 1, jump back
+    run(load(bare(5, [0xe6, 0x7f, 1, 0x8c, 0xff, 0xfc])));
+}
+
+func testOutputIsCapped() {
+    def m as Machine init story(LANTERN5);
+    $m.printed = MAX_OUTPUT - 3;
+    $m = emitText($m, "ab");
+    testing.assertEqual(clearOutput($m).printed, 0);
+    testing.assertThrows("printForEver", "limit");
+}

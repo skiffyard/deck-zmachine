@@ -6,7 +6,8 @@
 # Spliced into zmachine.j via include - not a standalone module.
 
 /** ZSCII 155 to 223 when the story has no Unicode table (Standard 1.1, 3.8.5.3). */
-def const EXTRA_CHARS as string init "äöüÄÖÜß»«ëïÿËÏáéíóúýÁÉÍÓÚÝàèìòùÀÈÌÒÙâêîôûÂÊÎÔÛåÅøØãñõÃÑÕæÆçÇþðÞÐ£œŒ¡¿";
+def const EXTRA_CHARS as string init "äöüÄÖÜß»«ëïÿËÏáéíóúýÁÉÍÓÚÝàèìòùÀÈÌÒÙ" +
+    "âêîôûÂÊÎÔÛåÅøØãñõÃÑÕæÆçÇþðÞÐ£œŒ¡¿";
 
 /** Alphabet A2 from z-character 8 on; 6 is the ZSCII escape and 7 a newline. */
 def const A2_TAIL as string init "0123456789.,!?_#'\"/\\-:()";
@@ -76,7 +77,7 @@ func zsciiTable(mem as bytes, version as int) {
     if ($custom != 0) {
         $extra = [];
         for (def i in 0..$mem[$custom]) {
-            $extra[] = convert.fromCodepoint(word($mem, $custom + 1 + 2 * $i));
+            $extra[] = unicodeText(word($mem, $custom + 1 + 2 * $i));
         }
     }
     for (def i in 0..len($extra)) {
@@ -85,6 +86,19 @@ func zsciiTable(mem as bytes, version as int) {
         }
     }
     return $out;
+}
+
+/**
+ * A 16-bit Unicode code as text.
+ *
+ * @param code {int} the code, 0 to 65535
+ * @return {string} the character, "" for a surrogate, which is none
+ */
+func unicodeText(code as int) {
+    if ($code >= 0xd800 and $code <= 0xdfff) {
+        return "";
+    }
+    return convert.fromCodepoint($code);
 }
 
 /**
@@ -106,12 +120,24 @@ func unicodeTable(mem as bytes, version as int) {
 }
 
 /**
+ * A decoded Z-string and what decoding it took.
+ *
+ * @field codes {list of int} ZSCII codes
+ * @field steps {int} Z-characters read, those of abbreviations included
+ */
+def struct Decoded {
+    codes as list of int,
+    steps as int
+};
+
+/**
  * Decode a Z-string to ZSCII codes.
  * @param m {Machine} the machine
  * @param addr {int} byte address of the first word
  * @param nested {bool} true inside an abbreviation, which may not use another
- * @return {list of int} ZSCII codes
- * @throws {Error} on an abbreviation inside an abbreviation, or a string past the end of memory
+ * @return {Decoded} the ZSCII codes and the steps they took
+ * @throws {Error} kind "limit" past `MAX_OUTPUT` characters; kind "zmachine" past the instruction
+ *   limit, on an abbreviation inside an abbreviation, or a string past the end of memory
  */
 func decode(m as Machine, addr as int, nested as bool) {
     def out as list of int init [];
@@ -134,6 +160,7 @@ func decode(m as Machine, addr as int, nested as bool) {
     def shift as int init 0;
     def i as int init 0;
     def n as int init len($zs);
+    def steps as int init $n;
     while ($i < $n) {
         def z as int init $zs[$i];
         $i = $i + 1;
@@ -150,8 +177,16 @@ func decode(m as Machine, addr as int, nested as bool) {
             def index as int init 32 * ($z - 1) + $zs[$i];
             $i = $i + 1;
             def entry as int init word($m.mem, $m.abbrevs + 2 * $index);
-            for (def c in decode($m, 2 * $entry, true)) {
+            def part as Decoded init decode($m, 2 * $entry, true);
+            for (def c in $part.codes) {
                 $out[] = $c;
+            }
+            $steps = $steps + $part.steps;
+            if (len($out) > MAX_OUTPUT) {
+                failOutput();
+            }
+            if ($steps > $m.limit) {
+                failAt($m, "string at " + hex($addr) + " takes more steps than the limit");
             }
             $shift = 0;
         } elseif ($z == 4) {
@@ -169,7 +204,7 @@ func decode(m as Machine, addr as int, nested as bool) {
             $shift = 0;
         }
     }
-    return $out;
+    return Decoded{codes: $out, steps: $steps};
 }
 
 /**
@@ -387,6 +422,8 @@ func tokenise(m as Machine, text as int, parse as int, dict as int, keep as bool
     if ($m.version >= 5) {
         $start = 2;
     }
+    # a negative count marks an unsorted dictionary, searched entry by entry
+    def unsorted as int init -signed(word($m.mem, $d + 2 + len($seps)));
     def max as int init $m.mem[$parse];
     def found as int init 0;
     def i as int init 0;
@@ -402,6 +439,9 @@ func tokenise(m as Machine, text as int, parse as int, dict as int, keep as bool
             while ($end < $n and $chars[$end] != 32 and not lists.contains($seps, $chars[$end])) {
                 $end = $end + 1;
             }
+        }
+        if ($unsorted > 0) {
+            $m = charge($m, $unsorted);
         }
         def entry as int init lookup($m, $d, encodeWord($m, $chars[$i..$end]));
         def slot as int init $parse + 2 + 4 * $found;

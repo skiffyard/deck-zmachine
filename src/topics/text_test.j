@@ -78,7 +78,7 @@ func testCharactersOutsideTheAlphabetsAreEscaped() {
 
 func testDecodeReadsTheObjectNames() {
     def m as Machine init story(LANTERN3);
-    testing.assertEqual(toText($m, shortName($m, LAMP)), "brass lamp");
+    testing.assertEqual(toText($m, shortName($m, LAMP).codes), "brass lamp");
     def t as int init propTable($m, LAMP);
     testing.assertEqual(skipString($m, $t + 1), $t + 1 + 2 * $m.mem[$t]);
 }
@@ -126,4 +126,35 @@ func testLongInputIsCutToTheBuffer() {
     def m as Machine init started(LANTERN5);
     $m = fillText($m, strings.replicate("a", 200));
     testing.assertEqual($m.mem[$m.readText + 1], 80);
+}
+
+func decodeALongString() {
+    # 500 uses of an abbreviation of 3,000 characters
+    def m as Machine init load(bare(5, []));
+    $m.mem[0x300] = 0x08;
+    for (def i in 0..1000) {
+        $m.mem[0x1000 + 2 * $i] = 0x18;
+        $m.mem[0x1001 + 2 * $i] = 0xc6;
+    }
+    $m.mem[0x17ce] = 0x98;
+    for (def i in 0..500) {
+        # z-characters 1, 0 and a space
+        $m.mem[0x800 + 2 * $i] = 0x04;
+    }
+    $m.mem[0xbe6] = 0x84;
+    decode($m, 0x800, false);
+}
+
+func testAbbreviationsAreHeldToTheOutputCap() {
+    testing.assertThrows("decodeALongString", "limit");
+}
+
+func testUnicodeTextSkipsSurrogates() {
+    testing.assertEqual(unicodeText(0x2192), "→");
+    testing.assertEqual(unicodeText(0xd800), "");
+    testing.assertEqual(unicodeText(0xdfff), "");
+    # print_unicode of a surrogate, and of an arrow
+    def code as list of int init [0xbe, 11, 0x3f, 0xd8, 0, 0xbe, 11, 0x3f, 0x21, 0x92, 0xba];
+    def m as Machine init load(bare(5, $code));
+    testing.assertEqual(output(run($m)), "?→");
 }

@@ -18,7 +18,8 @@
  *
  * A function that advances the game returns a new `Machine`:
  * `$m = zmachine.send($m, "north")`. Keeping an old one is a free undo.
- * Every failure throws an `Error` with `kind` {@link ERROR_KIND}.
+ * Every failure throws an `Error` with `kind` {@link ERROR_KIND}, but for a
+ * run that prints too much: that is kind `"limit"`.
  *
  * The topic files under `topics/` are spliced in with `include`; this file is
  * the module boundary. White-box tests: `zmachine_test.j`.

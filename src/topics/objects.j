@@ -120,6 +120,7 @@ func checkAttr(m as Machine, attr as int) {
  * @param m {Machine} the machine
  * @param o {int} the object
  * @return {Machine} the machine with the object detached
+ * @throws {Error} when the sibling links loop
  */
 func detach(m as Machine, o as int) {
     if ($o == 0) {
@@ -135,7 +136,12 @@ func detach(m as Machine, o as int) {
         $m = setLink($m, $parent, 2, $next);
     } else {
         def c as int init $first;
+        def seen as int init 0;
         while ($c != 0) {
+            $seen = $seen + 1;
+            if ($seen > 65535) {
+                failAt($m, "the children of object " + convert.toString($parent) + " loop");
+            }
             def sib as int init link($m, $c, 1);
             if ($sib == $o) {
                 $m = setLink($m, $c, 1, $next);
@@ -186,15 +192,16 @@ func propTable(m as Machine, o as int) {
  * An object's short name.
  * @param m {Machine} the machine
  * @param o {int} the object
- * @return {list of int} ZSCII codes
+ * @return {Decoded} the ZSCII codes, none for an object without a name
  */
 func shortName(m as Machine, o as int) {
+    def none as Decoded init Decoded{codes: [], steps: 0};
     if ($o == 0) {
-        return [];
+        return $none;
     }
     def t as int init propTable($m, $o);
     if ($m.mem[$t] == 0) {
-        return [];
+        return $none;
     }
     return decode($m, $t + 1, false);
 }
@@ -270,13 +277,15 @@ func propLength(m as Machine, data as int) {
  * @param o {int} the object
  * @param p {int} the property number
  * @return {int} the address, 0 when the object lacks the property
+ * @throws {Error} when the list has more than 63 properties
  */
 func propAddress(m as Machine, o as int, p as int) {
     if ($o == 0) {
         return 0;
     }
     def a as int init firstProp($m, $o);
-    while (true) {
+    # an object has at most 63 properties, so a longer list is not one
+    for (def i in 0..64) {
         def n as int init propNumber($m, $a);
         if ($n == 0 or $n < $p) {
             return 0;
@@ -287,7 +296,7 @@ func propAddress(m as Machine, o as int, p as int) {
         }
         $a = $data + propLength($m, $data);
     }
-    return 0;
+    failAt($m, "the property list of object " + convert.toString($o) + " does not end");
 }
 
 /**

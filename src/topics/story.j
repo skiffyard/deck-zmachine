@@ -20,7 +20,8 @@ export func load(story as bytes) as Machine {
     }
     def v as int init $story[0];
     if ($v != 3 and $v != 4 and $v != 5 and $v != 7 and $v != 8) {
-        fail("version " + convert.toString($v) + " stories are not supported (3, 4, 5, 7 and 8 are)");
+        fail("version " + convert.toString($v) +
+            " stories are not supported (3, 4, 5, 7 and 8 are)");
     }
     def staticBase as int init word($story, 0x0e);
     if ($staticBase < 64 or $staticBase > len($story)) {
@@ -76,7 +77,9 @@ export func load(story as bytes) as Machine {
         rngTop: 1,
         undos: [],
         saved: binary.make(0),
-        limit: DEFAULT_LIMIT
+        limit: DEFAULT_LIMIT,
+        work: 0,
+        printed: 0
     };
     if ($v == 7) {
         $m.routineOffset = 8 * word($story, 0x28);
@@ -162,7 +165,8 @@ export func seed(m as Machine, n as int) as Machine {
 
 /**
  * Set how many instructions one `run`, `send`, `resume` or `restore` may
- * execute before it throws. Guards a host against a game stuck in a loop.
+ * execute before it throws. Long strings and table instructions count their
+ * steps against it too. Guards a host against a game stuck in a loop.
  * @param m {Machine} the machine
  * @param steps {int} the instruction budget, 1 or more; the default is 50 million
  * @return {Machine} the machine with the new limit
@@ -193,7 +197,8 @@ func writeHeader(m as Machine) {
     }
     $m.mem[1] = $flags1;
     def flags2 as int init word($m.mem, 0x10);
-    # keep transcripting, fixed pitch, redraw and undo; refuse pictures, mouse, colours, sound, menus
+    # keep transcripting, fixed pitch, redraw and undo; refuse pictures, mouse, colours, sound,
+    # menus
     $flags2 = $flags2 & 0xfe17;
     $m.mem[0x10] = $flags2 >> 8;
     $m.mem[0x11] = $flags2 & 0xff;

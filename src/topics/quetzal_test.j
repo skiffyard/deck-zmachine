@@ -150,3 +150,19 @@ func testUndoKeepsALimitedHistory() {
     $m = send($m, "undo");
     testing.assertEqual(output($m), "Nothing to undo.\n\n>");
 }
+
+func restoreBinaryData() {
+    def m as Machine init send(started(LANTERN5), "restore");
+    restore($m, binary.make(64, 0xff));
+}
+
+func testASaveFileOfAnyBytesIsADeckError() {
+    testing.assertThrows("restoreBinaryData", ERROR_KIND);
+}
+
+func testRestoreClosesTheUpperWindowInVersion3() {
+    def m as Machine init started(LANTERN3);
+    def file as bytes init gardenSave(LANTERN3);
+    $m = split($m, 3);
+    testing.assertEqual(len(readQuetzal($m, $file).upper), 0);
+}

@@ -146,3 +146,52 @@ func testUnknownWords() {
     $m = send($m, "TAKE LAMP");
     testing.assertEqual(output($m), "Taken.\n\n>");
 }
+
+func recurseForEver() {
+    # a routine at 0xc00 without locals that calls itself
+    def s as bytes init bare(5, [0x8f, 0x03, 0x00]);
+    $s[0xc01] = 0x8f;
+    $s[0xc02] = 0x03;
+    run(setLimit(load($s), 200000));
+}
+
+func scanALongTable() {
+    # scan_table for 9 in 65,535 entries of size 0, from address 0x40, again and again
+    def code as list of int init [
+        0xf7,
+        0x00,
+        0,
+        9,
+        0,
+        0x40,
+        0xff,
+        0xff,
+        0,
+        0,
+        16,
+        0xc1,
+        0x8c,
+        0xff,
+        0xf3
+    ];
+    run(setLimit(load(bare(5, $code)), 60000));
+}
+
+func testNestedCallsAreCapped() {
+    testing.assertThrows("recurseForEver", ERROR_KIND);
+    # the message tells the cap from the instruction limit
+    try {
+        recurseForEver();
+    } catch (e) {
+        testing.assertTrue(strings.contains($e.message, "stack overflow"));
+    }
+}
+
+func testLongInstructionsCountAgainstTheLimit() {
+    testing.assertThrows("scanALongTable", ERROR_KIND);
+    try {
+        scanALongTable();
+    } catch (e) {
+        testing.assertTrue(strings.contains($e.message, "60000 steps"));
+    }
+}

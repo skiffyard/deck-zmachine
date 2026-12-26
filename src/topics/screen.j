@@ -19,6 +19,19 @@ export func output(m as Machine) as string {
 }
 
 /**
+ * Forget the last run's output and its counts.
+ *
+ * @param m {Machine} the machine
+ * @return {Machine} the machine ready to run on
+ */
+func clearOutput(m as Machine) {
+    $m.out = [];
+    $m.printed = 0;
+    $m.work = 0;
+    return $m;
+}
+
+/**
  * The upper window, row by row, each `width` characters wide. Up to version
  * 3 the first row is the status line.
  * @param m {Machine} the machine
@@ -43,7 +56,7 @@ export func upperWindow(m as Machine) as list of string {
  */
 func statusLine(m as Machine) {
     def g as int init $m.globals;
-    def place as string init toText($m, shortName($m, word($m.mem, $g)));
+    def place as string init toText($m, shortName($m, word($m.mem, $g)).codes);
     def a as int init signed(word($m.mem, $g + 2));
     def b as int init word($m.mem, $g + 4);
     def right as string init "Score: " + convert.toString($a) + "  Moves: " +
@@ -68,7 +81,8 @@ func statusLine(m as Machine) {
     if (len($left) > $room - 1) {
         $left = $left[..math.max(0, $room - 1)];
     }
-    def line as string init $left + strings.replicate(" ", $room - len($left)) + $right + " ";
+    def gap as int init math.max(0, $room - len($left));
+    def line as string init $left + strings.replicate(" ", $gap) + $right + " ";
     if (len($line) > $m.width) {
         return $line[..$m.width];
     }
@@ -110,19 +124,37 @@ func emit(m as Machine, codes as list of int) {
     if (not $m.screen) {
         return $m;
     }
+    def text as string init toText($m, $codes);
+    $m = show($m, $text);
+    return $m;
+}
+
+/**
+ * Write text to the selected window.
+ *
+ * @param m {Machine} the machine
+ * @param text {string} the text
+ * @return {Machine} the machine with the text written
+ * @throws {Error} kind "limit" past `MAX_OUTPUT` characters in one run
+ */
+func show(m as Machine, text as string) {
+    # the 1 bounds the list: an empty string is an entry too
+    $m.printed = $m.printed + len($text) + 1;
+    if ($m.printed > MAX_OUTPUT) {
+        failOutput();
+    }
     if ($m.window == 0) {
-        $m.out[] = toText($m, $codes);
+        $m.out[] = $text;
         return $m;
     }
-    for (def c in $codes) {
-        if ($c == 13) {
+    for (def ch in strings.chars($text)) {
+        if ($ch == "\n") {
             $m.row = $m.row + 1;
             $m.col = 0;
             continue;
         }
         if ($m.row < len($m.upper) and $m.col < $m.width) {
             def r as string init $m.upper[$m.row];
-            def ch as string init toText($m, [$c]);
             $m.upper[$m.row] = $r[..$m.col] + $ch + $r[$m.col + 1..];
         }
         $m.col = $m.col + 1;
@@ -137,29 +169,58 @@ func emit(m as Machine, codes as list of int) {
  * @return {Machine} the machine with the text written
  */
 func emitText(m as Machine, text as string) {
+    if (len($m.tables) == 0) {
+        if ($m.screen) {
+            $m = show($m, $text);
+        }
+        return $m;
+    }
     def codes as list of int init [];
     for (def ch in strings.chars($text)) {
         $codes[] = charToZscii($m, $ch);
-    }
-    if (len($m.tables) == 0 and $m.screen and $m.window == 0) {
-        $m.out[] = $text;
-        return $m;
     }
     $m = emit($m, $codes);
     return $m;
 }
 
 /**
- * Set the upper window's height (`split_window`).
+ * Print the Z-string at an address.
+ *
  * @param m {Machine} the machine
- * @param rows {int} lines, 0 closes it
+ * @param addr {int} byte address of the string
+ * @return {Machine} the machine with the text written
+ */
+func emitString(m as Machine, addr as int) {
+    def d as Decoded init decode($m, $addr, false);
+    $m = charge($m, $d.steps);
+    $m = emit($m, $d.codes);
+    return $m;
+}
+
+/**
+ * Raise the output cap.
+ *
+ * @throws {Error} always, with `kind` `"limit"`
+ */
+func failOutput() {
+    throw Error{
+        kind: "limit",
+        message: "zmachine: more than " + convert.toString(MAX_OUTPUT) +
+            " characters of output without an input request"
+    };
+}
+
+/**
+ * Set the upper window's height (`split_window`). Version 3 clears it as well.
+ * @param m {Machine} the machine
+ * @param rows {int} lines, 0 closes it; at most 255, the tallest screen
  * @return {Machine} the machine with the window resized
  */
 func split(m as Machine, rows as int) {
-    def n as int init math.max(0, $rows);
+    def n as int init math.min(255, math.max(0, $rows));
     def out as list of string init [];
     for (def i in 0..$n) {
-        if ($i < len($m.upper)) {
+        if ($i < len($m.upper) and $m.version > 3) {
             $out[] = $m.upper[$i];
         } else {
             $out[] = blankRow($m);

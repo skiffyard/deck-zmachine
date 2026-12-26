@@ -26,7 +26,7 @@ export func run(m as Machine) as Machine {
     if ($m.waitOn != WAIT_NONE) {
         fail("the story is waiting for " + waitName($m.waitOn) + ", not for run");
     }
-    $m.out = [];
+    $m = clearOutput($m);
     $m = execute($m);
     return $m;
 }
@@ -82,7 +82,7 @@ export func send(m as Machine, text as string) as Machine {
         fail("the story is waiting for " + waitName($m.waitOn) + ", not for input");
     }
     $m.waitOn = WAIT_NONE;
-    $m.out = [];
+    $m = clearOutput($m);
     $m = execute($m);
     return $m;
 }
@@ -268,7 +268,7 @@ func branch(m as Machine, cond as bool) {
  * @param m {Machine} the machine
  * @param sv {int} the store variable for the result, -1 to discard it
  * @return {Machine} the machine at the routine's first instruction
- * @throws {Error} on a routine with more than 15 locals
+ * @throws {Error} on a routine with more than 15 locals, or too many nested calls
  */
 func call(m as Machine, sv as int) {
     def packed as int init $m.ops[0];
@@ -283,6 +283,9 @@ func call(m as Machine, sv as int) {
         failAt($m, "call to " + hex($a) + " beyond the end of memory");
     }
     def nloc as int init $m.mem[$a];
+    if ($m.fp >= FRAME_LIMIT) {
+        failAt($m, "stack overflow");
+    }
     if ($nloc > 15) {
         failAt($m, "routine at " + hex($a) + " has " + convert.toString($nloc) + " locals");
     }
@@ -478,17 +481,24 @@ func op1(m as Machine, num as int) {
             def x as int init peekVar($m, $a) - 1;
             $m = pokeVar($m, $a, $x);
         }
-        when 7 { $m = emit($m, decode($m, $a, false)); }
+        when 7 { $m = emitString($m, $a); }
         when 8 {
             def sv as int init $m.mem[$m.pc];
             $m.pc = $m.pc + 1;
             $m = call($m, $sv);
         }
         when 9 { $m = detach($m, $a); }
-        when 10 { $m = emit($m, shortName($m, $a)); }
+        when 10 {
+            def name as Decoded init shortName($m, $a);
+            $m = charge($m, $name.steps);
+            $m = emit($m, $name.codes);
+        }
         when 11 { $m = ret($m, $a); }
         when 12 { $m.pc = $m.pc + signed($a) - 2; }
-        when 13 { $m = emit($m, decode($m, stringAddress($m, $a), false)); }
+        when 13 {
+            def at as int init stringAddress($m, $a);
+            $m = emitString($m, $at);
+        }
         when 14 { $m = result($m, peekVar($m, $a)); }
         when 15 {
             if ($m.version <= 4) {
@@ -514,12 +524,12 @@ func op0(m as Machine, num as int) {
         when 2 {
             def at as int init $m.pc;
             $m.pc = skipString($m, $at);
-            $m = emit($m, decode($m, $at, false));
+            $m = emitString($m, $at);
         }
         when 3 {
             def at as int init $m.pc;
             $m.pc = skipString($m, $at);
-            $m = emit($m, decode($m, $at, false));
+            $m = emitString($m, $at);
             $m = emit($m, [13]);
             $m = ret($m, 1);
         }
@@ -555,7 +565,11 @@ func op0(m as Machine, num as int) {
         when 12 {
             # show_status: the status line is drawn when it is asked for
         }
-        when 13 { $m = branch($m, verify($m)); }
+        when 13 {
+            def size as int init len($m.story);
+            $m = charge($m, $size);
+            $m = branch($m, verify($m));
+        }
         when 15 { $m = branch($m, true); }
         else { failAt($m, "illegal 0OP opcode " + convert.toString($num)); }
     }
@@ -645,6 +659,7 @@ func opVar(m as Machine, num as int) {
             if ($m.nops > 3) {
                 $form = $m.ops[3];
             }
+            $m = charge($m, $c);
             def found as int init scanTable($m, $a, $b, $c, $form);
             $m = result($m, $found);
             $m = branch($m, $found != 0);
@@ -663,6 +678,7 @@ func opVar(m as Machine, num as int) {
             $m = tokenise($m, $a, $b, $dict, $keep);
         }
         when 28 {
+            $m = charge($m, $b);
             def codes as list of int init [];
             for (def i in 0..$b) {
                 $codes[] = $m.mem[$a + $c + $i];
@@ -735,10 +751,16 @@ func opExt(m as Machine, num as int) {
         }
         when 9 { $m = saveUndo($m); }
         when 10 { $m = restoreUndo($m); }
-        when 11 { $m = emitText($m, convert.fromCodepoint($a)); }
+        when 11 {
+            def text as string init unicodeText($a);
+            if ($text == "") {
+                $text = "?";
+            }
+            $m = emitText($m, $text);
+        }
         when 12 {
             def can as int init 0;
-            if ($a >= 32 and $a != 127) {
+            if ($a >= 32 and $a != 127 and unicodeText($a) != "") {
                 $can = 1;
                 if (charToZscii($m, convert.fromCodepoint($a)) != 63 or $a == 63) {
                     $can = 3;
@@ -826,6 +848,7 @@ func scanTable(m as Machine, x as int, table as int, count as int, form as int) 
  */
 func copyTable(m as Machine, first as int, second as int, size as int) {
     def n as int init math.abs($size);
+    $m = charge($m, $n);
     if ($second == 0) {
         for (def i in 0..$n) {
             $m = storeByte($m, $first + $i, 0);
@@ -868,6 +891,7 @@ func printTable(m as Machine) {
     def row as int init $m.row;
     def col as int init $m.col;
     for (def r in 0..$height) {
+        $m = charge($m, $width + 1);
         def codes as list of int init [];
         def at as int init $text + $r * ($width + $skip);
         for (def i in 0..$width) {
