@@ -13,4 +13,5 @@
 
 - [What is supported](reference/support.md)
 - [Cheatsheet](reference/cheatsheet.md)
+- [Examples](reference/examples.md)
 - [Design](design.md)
