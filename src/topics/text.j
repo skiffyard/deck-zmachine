@@ -92,9 +92,13 @@ func zsciiTable(mem as bytes, version as int) {
  * A 16-bit Unicode code as text.
  *
  * @param code {int} the code, 0 to 65535
- * @return {string} the character, "" for a surrogate, which is none
+ * @return {string} the character, "" for a control code, which the Standard rules out, or a
+ *   surrogate
  */
 func unicodeText(code as int) {
+    if ($code < 32 or ($code >= 0x7f and $code <= 0x9f)) {
+        return "";
+    }
     if ($code >= 0xd800 and $code <= 0xdfff) {
         return "";
     }
@@ -377,7 +381,8 @@ func compareEntry(mem as bytes, e as int, key as list of int, size as int) {
 }
 
 /**
- * The characters in a text buffer, with the offset of the first.
+ * The characters in a text buffer. Up to version 4 they end at a zero byte, or
+ * where the buffer does.
  * @param m {Machine} the machine
  * @param text {int} address of the text buffer
  * @return {list of int} the ZSCII codes
@@ -391,10 +396,12 @@ func bufferChars(m as Machine, text as int) {
         }
         return $out;
     }
-    def a as int init $text + 1;
-    while ($a < len($m.mem) and $m.mem[$a] != 0) {
-        $out[] = $m.mem[$a];
-        $a = $a + 1;
+    for (def i in 1..$m.mem[$text] + 1) {
+        def c as int init $m.mem[$text + $i];
+        if ($c == 0) {
+            break;
+        }
+        $out[] = $c;
     }
     return $out;
 }
@@ -418,6 +425,7 @@ func tokenise(m as Machine, text as int, parse as int, dict as int, keep as bool
         $seps[] = $m.mem[$d + 1 + $i];
     }
     def chars as list of int init bufferChars($m, $text);
+    $m = charge($m, len($chars) * (1 + len($seps)));
     def start as int init 1;
     if ($m.version >= 5) {
         $start = 2;

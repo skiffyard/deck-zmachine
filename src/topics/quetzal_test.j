@@ -166,3 +166,71 @@ func testRestoreClosesTheUpperWindowInVersion3() {
     $m = split($m, 3);
     testing.assertEqual(len(readQuetzal($m, $file).upper), 0);
 }
+
+/**
+ * Read a Stks body and return what it fails with.
+ * @param body {bytes} the chunk body
+ * @return {string} the message, "" when it is taken
+ */
+func stacksFailure(body as bytes) {
+    try {
+        readStacks(story(LANTERN5), $body);
+    } catch (e) {
+        testing.assertEqual($e.kind, ERROR_KIND);
+        return $e.message;
+    }
+    return "";
+}
+
+/**
+ * One frame of a Stks body without locals.
+ * @param pc {int} the return address
+ * @param mask {int} the argument mask
+ * @param evals {int} words of evaluation stack, all 0
+ * @return {bytes} the record
+ */
+func frameOf(pc as int, mask as int, evals as int) {
+    def out as bytes init putBE(binary.make(0), $pc, 3);
+    $out = putBE($out, 0, 2);
+    $out[] = $mask;
+    $out = putBE($out, $evals, 2);
+    return binary.join([$out, binary.make(2 * $evals)]);
+}
+
+func testRestoredStacksAreChecked() {
+    def dummy as bytes init frameOf(0, 0, 0);
+    testing.assertEqual(stacksFailure(binary.join([$dummy, frameOf(0x500, 3, 2)])), "");
+    testing.assertTrue(strings.contains(
+        stacksFailure(binary.join([$dummy, frameOf(0xffffff, 0, 0)])),
+        "returning to $ffffff"));
+    testing.assertTrue(strings.contains(
+        stacksFailure(binary.join([$dummy, frameOf(0x500, 5, 0)])),
+        "arguments"));
+}
+
+func testARestoredStackHasTheMachinesLimits() {
+    testing.assertEqual(stacksFailure(frameOf(0, 0, STACK_LIMIT)), "");
+    testing.assertTrue(strings.contains(
+        stacksFailure(binary.join([frameOf(0, 0, STACK_LIMIT), frameOf(0x500, 0, 1)])),
+        "larger than the machine's"));
+    def frames as list of bytes init [];
+    for (def i in 0..FRAME_LIMIT // FRAME_SIZE) {
+        $frames[] = frameOf(0x500, 0, 0);
+    }
+    testing.assertEqual(stacksFailure(binary.join($frames)), "");
+    $frames[] = frameOf(0x500, 0, 0);
+    testing.assertTrue(strings.contains(
+        stacksFailure(binary.join($frames)),
+        "larger than the machine's"));
+}
+
+func restoreOutsideTheStory() {
+    def data as bytes init gardenSave(LANTERN5);
+    # the program counter closes the IFhd chunk, which comes first
+    $data[30] = 0xff;
+    restore(restoring(LANTERN5), $data);
+}
+
+func testARestoredProgramCounterIsChecked() {
+    testing.assertThrows("restoreOutsideTheStory", ERROR_KIND);
+}

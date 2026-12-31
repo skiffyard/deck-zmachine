@@ -40,10 +40,13 @@ Not in scope:
   call instead of copying its memory. Every handler follows it, and the docs
   ask hosts to do the same.
 - **An instruction budget.** `run`, `send` and the other entry points fail
-  after a limit of instructions without a wait (`setLimit`, 50,000,000 by
-  default), so a looping game cannot hang the host. Strings and tables count
-  their steps in `work` against the same limit, because one instruction can
-  take 65,535 of them.
+  after a limit of instructions without a wait (`setLimit`, 5,000,000 by
+  default), so a looping game cannot hang the host. The heaviest call of the
+  test stories takes some 45,000. Instructions whose cost depends on their
+  data count their steps in `work` against the same limit, because one can
+  take 65,535 of them: strings, tables, `tokenise`, `verify`, `restart`,
+  `save_undo`, the walk along siblings, and rebuilding the upper window. A
+  host that needs a deadline in time runs the call in a task.
 - **Save and restore as round trips.** A `save` opcode stops with the Quetzal
   file already built; the host stores `saveData` and answers with `resume`.
   The dummy bottom frame of the stack chunk is written with zero flags and
@@ -53,6 +56,14 @@ Not in scope:
   still answer `resume` with false.
 - **Undo in memory.** `save_undo` keeps up to 8 snapshots of dynamic memory,
   stack and frames; the oldest is dropped.
+- **Operand counts are checked.** An instruction in variable form with fewer
+  operands than the Standard's opcode table asks for is an error, as is an
+  opcode of version 5 in an earlier story. Optional operands may be missing,
+  and so may all of `sound_effect`'s, where the Standard asks interpreters not
+  to halt.
+- **No control codes in the output.** `print_unicode` and the story's Unicode
+  table print `?` for U+0000 to U+001F and U+007F to U+009F, which the Standard
+  rules out, so a story cannot send terminal escape sequences.
 - **Random numbers.** Unseeded play uses the interpreter's random source;
   `seed` gives repeatable games (a seeded generator), and small negative
   seeds from the game select the Standard's counting mode.
@@ -71,8 +82,10 @@ Not in scope:
 - Host misuse (the wrong wait state, a bad screen size, a seed below 1) and
   story faults (an illegal opcode, stack underflow, a write outside dynamic
   memory, division by zero, a return from the main routine) both throw.
-- A read past the end of story memory surfaces as the interpreter's own
-  index error (kind `"runtime"`), not as kind `"zmachine"`.
+- `load` checks the file's size against its version and its header, and that
+  the tables the header names lie inside it.
+- A read past the end of story memory while the story runs surfaces as the
+  interpreter's own index error (kind `"runtime"`), not as kind `"zmachine"`.
 - Too much output in one run is kind `"limit"`.
 - The deck reports no external status or code, so it has no error struct.
 
@@ -83,7 +96,8 @@ Not in scope:
   fails through the interpreter's own bounds check, and the instruction
   budget stops a game that never waits.
 - A save file is checked against the running story before it replaces any
-  state.
+  state: its identity, its memory size, its program counter and return
+  addresses, and its stacks, which have the running machine's limits.
 - Memory use is bounded: 8 undo snapshots, 65,535 stack words, 65,535 ints of
   call frames, 1,048,576 characters of output in one run, 255 upper-window
   rows.
@@ -91,7 +105,7 @@ Not in scope:
 
 ## Testing and validation
 
-- One suite, `src/zmachine_test.j`, includes the topic overlays (76 tests).
+- One suite, `src/zmachine_test.j`, includes the topic overlays (92 tests).
 - **Lantern**, the deck's own two-room game (`testdata/lantern.inf`, built as
   versions 3, 5 and 8), exercises line input, keys, the status line, save and
   restore, undo, random numbers and Unicode. It is embedded in the overlays as

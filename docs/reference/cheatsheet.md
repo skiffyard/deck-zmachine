@@ -99,7 +99,7 @@ A `save_undo` state, held in `Machine.undos`.
 
 | Function | Returns | Notes |
 |---|---|---|
-| `load(story)` | `Machine` | from the story file's bytes; throws unless it is version 3, 4, 5, 7 or 8 |
+| `load(story)` | `Machine` | from the story file's bytes; throws unless it is a complete story of version 3, 4, 5, 7 or 8 |
 | `open(path)` | `Machine` | from a file |
 | `info(m)` | `Info` | version, release, serial, checksum |
 
@@ -111,7 +111,7 @@ Set them before the first `run`; games read them when they start.
 |---|---|---|
 | `setScreen(m, columns, rows)` | `Machine` | 20-255 columns, 1-255 rows; default 80 by 255, which never fills |
 | `seed(m, n)` | `Machine` | repeatable random numbers, `n` at least 1 |
-| `setLimit(m, steps)` | `Machine` | instructions one call may run before it throws; default 50 million |
+| `setLimit(m, steps)` | `Machine` | instructions one call may run before it throws; default 5 million |
 
 ## Playing
 

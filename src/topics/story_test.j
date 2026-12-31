@@ -160,3 +160,58 @@ func testRestartKeepsTheTranscriptBit() {
     testing.assertEqual($m.pc, word($m.story, 0x06));
     testing.assertEqual($m.sp, 0);
 }
+
+/**
+ * Load a story and return what it fails with.
+ * @param s {bytes} the story file
+ * @return {string} the message, "" when it loads
+ */
+func loadFailure(s as bytes) {
+    try {
+        load($s);
+    } catch (e) {
+        testing.assertEqual($e.kind, ERROR_KIND);
+        return $e.message;
+    }
+    return "";
+}
+
+func testLoadRejectsAddressesOutsideTheFile() {
+    # first instruction, dictionary, objects, globals, abbreviations and alphabet
+    for (def at in [0x06, 0x08, 0x0a, 0x0c, 0x18, 0x34]) {
+        def s as bytes init bare(5, [0xba]);
+        $s[$at] = 0x1f;
+        $s[$at + 1] = 0xff;
+        def last as string init loadFailure($s);
+        $s[$at] = 0x20;
+        $s[$at + 1] = 0;
+        testing.assertTrue(strings.contains(loadFailure($s), "outside the file"));
+        # the last byte will do for all but the tables with a fixed size
+        testing.assertEqual($last != "", $at == 0x0c or $at == 0x34);
+    }
+}
+
+func testLoadRejectsAUnicodeTableOutsideTheFile() {
+    def s as bytes init bare(5, [0xba]);
+    $s[0x36] = 2;
+    $s[0x201] = 3;
+    $s[0x206] = 0x1f;
+    $s[0x207] = 0xfe;
+    testing.assertEqual(loadFailure($s), "");
+    $s[0x1ffe] = 1;
+    testing.assertTrue(strings.contains(loadFailure($s), "the Unicode table"));
+}
+
+func testLoadChecksTheFileSize() {
+    def s as bytes init storyBytes(LANTERN5);
+    testing.assertTrue(strings.contains(loadFailure($s[..len($s) - 512]), "truncated"));
+    for (def v in [[3, 128], [4, 256], [5, 256], [7, 512], [8, 512]]) {
+        def full as bytes init binary.make($v[1] * 1024);
+        def head as bytes init bare($v[0], [0xba]);
+        $full = binary.join([$head, $full[len($head)..]]);
+        testing.assertEqual(loadFailure($full), "");
+        testing.assertTrue(strings.contains(
+            loadFailure(binary.join([$full, binary.make(1)])),
+            "at most"));
+    }
+}

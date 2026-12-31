@@ -135,11 +135,15 @@ func detach(m as Machine, o as int) {
     if ($first == $o) {
         $m = setLink($m, $parent, 2, $next);
     } else {
+        def top as int init 65535;
+        if ($m.version <= 3) {
+            $top = 255;
+        }
         def c as int init $first;
         def seen as int init 0;
         while ($c != 0) {
             $seen = $seen + 1;
-            if ($seen > 65535) {
+            if ($seen > $top) {
                 failAt($m, "the children of object " + convert.toString($parent) + " loop");
             }
             def sib as int init link($m, $c, 1);
@@ -149,6 +153,7 @@ func detach(m as Machine, o as int) {
             }
             $c = $sib;
         }
+        $m = charge($m, $seen);
     }
     $m = setLink($m, $o, 0, 0);
     $m = setLink($m, $o, 1, 0);

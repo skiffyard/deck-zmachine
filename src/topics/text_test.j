@@ -158,3 +158,38 @@ func testUnicodeTextSkipsSurrogates() {
     def m as Machine init load(bare(5, $code));
     testing.assertEqual(output(run($m)), "?→");
 }
+
+func testControlCodesAreNoCharacters() {
+    for (def code in [0, 8, 10, 13, 27, 31, 0x7f, 0x80, 0x9b, 0x9f, 0xd800]) {
+        testing.assertEqual(unicodeText($code), "");
+    }
+    testing.assertEqual(unicodeText(32), " ");
+    testing.assertEqual(unicodeText(0xa0), convert.fromCodepoint(0xa0));
+    # print_unicode with ESC and "[", then quit
+    def code as list of int init [0xbe, 0x0b, 0x7f, 0x1b, 0xbe, 0x0b, 0x7f, 0x5b, 0xba];
+    def m as Machine init run(load(bare(5, $code)));
+    testing.assertEqual(output($m), "?[");
+}
+
+func testAUnicodeTableCannotNameAControlCode() {
+    def s as bytes init bare(5, [0xe5, 0x7f, 155, 0xe5, 0x7f, 156, 0xba]);
+    # header extension at 0x200, Unicode table at 0x210: ESC and the euro sign
+    $s[0x36] = 2;
+    $s[0x201] = 3;
+    $s[0x206] = 2;
+    $s[0x207] = 0x10;
+    $s[0x210] = 2;
+    $s[0x212] = 0x1b;
+    $s[0x213] = 0x20;
+    $s[0x214] = 0xac;
+    testing.assertEqual(output(run(load($s))), "?€");
+}
+
+func testABufferEndsAtItsCapacity() {
+    def m as Machine init story(LANTERN3);
+    $m.mem[0x40] = 3;
+    for (def i in 0x41..0x50) {
+        $m.mem[$i] = 97;
+    }
+    testing.assertEqual(bufferChars($m, 0x40), [97, 97, 97]);
+}

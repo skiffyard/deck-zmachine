@@ -12,7 +12,7 @@ export def const ERROR_KIND as string init "zmachine";
 def const INTERPRETER_NUMBER as int init 6;
 
 /** Instructions one `run` may execute before it gives up on a looping game. */
-def const DEFAULT_LIMIT as int init 50000000;
+def const DEFAULT_LIMIT as int init 5000000;
 
 /** Words of stack the machine may use: locals and evaluation stack together. */
 def const STACK_LIMIT as int init 65535;

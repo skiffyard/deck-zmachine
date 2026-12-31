@@ -127,3 +127,17 @@ func testDamagedObjectsAreRefused() {
     testing.assertThrows("detachFromALoop", ERROR_KIND);
     testing.assertThrows("readAnEndlessPropertyList", ERROR_KIND);
 }
+
+func testDetachCountsTheSiblingsItPasses() {
+    def m as Machine init story(LANTERN5);
+    # the garden's children: 1, 2, 3 and the lamp
+    $m = setLink($m, GARDEN, 2, 1);
+    $m = setLink($m, 1, 1, 2);
+    $m = setLink($m, 2, 1, 3);
+    $m = setLink($m, 3, 1, LAMP);
+    $m = setLink($m, LAMP, 0, GARDEN);
+    $m = setLink($m, LAMP, 1, 0);
+    $m = detach($m, LAMP);
+    testing.assertEqual($m.work, 3);
+    testing.assertEqual(link($m, 3, 1), 0);
+}

@@ -303,6 +303,9 @@ func readQuetzal(m as Machine, data as bytes) {
     $m = writeHeader($m);
     $m = readStacks($m, $stacks);
     $m.resultPc = getBE($head, 10, 3);
+    if ($m.resultPc < 64 or $m.resultPc >= len($m.mem)) {
+        fail("the save file continues at " + hex($m.resultPc) + ", outside the story");
+    }
     $m.tables = [];
     $m.window = 0;
     if ($m.version <= 3) {
@@ -342,6 +345,9 @@ func expandMemory(m as Machine, body as bytes, compressed as bool) {
                 fail("the save file's memory ends inside a run");
             }
             $a = $a + $body[$i] + 1;
+            if ($a > $size) {
+                fail("the save file's memory is larger than the story's");
+            }
             $i = $i + 1;
             continue;
         }
@@ -351,9 +357,6 @@ func expandMemory(m as Machine, body as bytes, compressed as bool) {
         $mem[$a] = $m.story[$a] ^ $x;
         $a = $a + 1;
     }
-    if ($a > $size) {
-        fail("the save file's memory is larger than the story's");
-    }
     return $mem;
 }
 
@@ -362,7 +365,7 @@ func expandMemory(m as Machine, body as bytes, compressed as bool) {
  * @param m {Machine} the machine
  * @param body {bytes} the chunk body
  * @return {Machine} the machine with its stacks replaced
- * @throws {Error} when the body is malformed
+ * @throws {Error} when the body is malformed, or larger than the machine's stack
  */
 func readStacks(m as Machine, body as bytes) {
     def stack as list of int init [];
@@ -386,10 +389,21 @@ func readStacks(m as Machine, body as bytes) {
             $args = $args + 1;
             $mask = $mask >> 1;
         }
+        if ($mask != 0) {
+            fail("the save file has a call whose arguments are not the first ones");
+        }
+        # the first frame is the dummy one, which returns nowhere
+        if ($at > 0 and $pc >= len($m.mem)) {
+            fail("the save file has a call returning to " + hex($pc) + ", outside the story");
+        }
         def evals as int init getBE($body, $at + 6, 2);
         $at = $at + 8;
         if ($at + 2 * ($nloc + $evals) > $n) {
             fail("the save file's stacks are truncated");
+        }
+        if (len($stack) + $nloc + $evals > STACK_LIMIT or
+            len($frames) + FRAME_SIZE > FRAME_LIMIT) {
+            fail("the save file's stack is larger than the machine's");
         }
         for (def x in [$pc, $sv, $args, $nloc, len($stack)]) {
             $frames[] = $x;
@@ -416,6 +430,8 @@ func readStacks(m as Machine, body as bytes) {
  * @return {Machine} the machine past the instruction
  */
 func saveUndo(m as Machine) {
+    def steps as int init $m.staticBase + $m.sp + $m.fp;
+    $m = charge($m, $steps);
     def snap as Snap init Snap{
         dynamic: $m.mem[..$m.staticBase],
         stack: $m.stack[..$m.sp],

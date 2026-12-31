@@ -9,6 +9,84 @@
 # with no other argument naming `$m`: that form moves the machine into the
 # call instead of copying its memory (see CLAUDE.md).
 
+/** Operands each 2OP instruction needs: in VAR form it can have fewer. 0 for no opcode. */
+def const MIN_TWO_OP as list of int init [
+    0,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    2,
+    2,
+    0,
+    0,
+    0
+];
+
+/**
+ * Operands each VAR instruction needs, by opcode number; the rest are optional.
+ * A `sound_effect` without any is illegal, but the Standard asks not to halt.
+ */
+def const MIN_VAR as list of int init [
+    1,
+    3,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    1,
+    3,
+    1,
+    1,
+    1,
+    2,
+    4,
+    3,
+    2,
+    1
+];
+
+/** Operands each EXT instruction needs, up to the last one the machine knows. */
+def const MIN_EXT as list of int init [0, 0, 2, 2, 1, 0, 0, 0, 0, 0, 0, 1, 1, 2];
+
 /**
  * Run the story until it needs something: a line, a key, a save or restore
  * decision, or until it quits. Call it once after `load` to start the game.
@@ -60,6 +138,8 @@ export func waiting(m as Machine) as Wait {
  *   $m = zmachine.send($m, "take lamp");
  */
 export func send(m as Machine, text as string) as Machine {
+    # first: the line is charged to this run, not to the last one
+    $m = clearOutput($m);
     if ($m.waitOn == WAIT_LINE) {
         $m = fillText($m, $text);
         def text2 as int init $m.readText;
@@ -82,7 +162,6 @@ export func send(m as Machine, text as string) as Machine {
         fail("the story is waiting for " + waitName($m.waitOn) + ", not for input");
     }
     $m.waitOn = WAIT_NONE;
-    $m = clearOutput($m);
     $m = execute($m);
     return $m;
 }
@@ -367,12 +446,34 @@ func divide(m as Machine, a as int, b as int, modulo as bool) {
 }
 
 /**
+ * Raise the error for an instruction with too few operands.
+ * @param m {Machine} the machine
+ * @param form {string} the opcode's form, "2OP", "VAR" or "EXT"
+ * @param num {int} the opcode number
+ * @param need {int} the operands it needs
+ * @throws {Error} always, with `kind` `"zmachine"`
+ */
+func failOperands(m as Machine, form as string, num as int, need as int) {
+    failAt(
+        $m,
+        $form + " opcode " + convert.toString($num) + " needs operands: " +
+            convert.toString($need) + ", got " + convert.toString($m.nops));
+}
+
+/**
  * Execute a 2OP instruction.
  * @param m {Machine} the machine
  * @param num {int} the opcode number
  * @return {Machine} the machine after it
+ * @throws {Error} on too few operands, or an opcode the version does not have
  */
 func op2(m as Machine, num as int) {
+    if ($m.nops < MIN_TWO_OP[$num]) {
+        failOperands($m, "2OP", $num, MIN_TWO_OP[$num]);
+    }
+    if ($num >= 26 and $m.version <= 4) {
+        failAt($m, "illegal 2OP opcode " + convert.toString($num));
+    }
     def a as int init $m.ops[0];
     def b as int init $m.ops[1];
     match ($num) {
@@ -518,6 +619,9 @@ func op1(m as Machine, num as int) {
  * @return {Machine} the machine after it
  */
 func op0(m as Machine, num as int) {
+    if ($num == 15 and $m.version <= 4) {
+        failAt($m, "illegal 0OP opcode 15");
+    }
     match ($num) {
         when 0 { $m = ret($m, 1); }
         when 1 { $m = ret($m, 0); }
@@ -583,6 +687,12 @@ func op0(m as Machine, num as int) {
  * @return {Machine} the machine after it
  */
 func opVar(m as Machine, num as int) {
+    if ($m.nops < MIN_VAR[$num]) {
+        failOperands($m, "VAR", $num, MIN_VAR[$num]);
+    }
+    if ($num >= 24 and $m.version <= 4) {
+        failAt($m, "illegal VAR opcode " + convert.toString($num));
+    }
     def a as int init $m.ops[0];
     def b as int init $m.ops[1];
     def c as int init $m.ops[2];
@@ -617,7 +727,11 @@ func opVar(m as Machine, num as int) {
             $m = drop($m);
             $m = pokeVar($m, $a, $x);
         }
-        when 10 { $m = split($m, $a); }
+        when 10 {
+            $m = split($m, $a);
+            def rows as int init len($m.upper);
+            $m = charge($m, $rows);
+        }
         when 11 { $m.window = $a;
         if ($a == 1) {
             $m.row = 0;
@@ -629,7 +743,11 @@ func opVar(m as Machine, num as int) {
             $m.pc = $m.pc + 1;
             $m = call($m, $sv);
         }
-        when 13 { $m = eraseWindow($m, signed($a)); }
+        when 13 {
+            def rows as int init len($m.upper);
+            $m = charge($m, $rows);
+            $m = eraseWindow($m, signed($a));
+        }
         when 14 {
             if ($a == 1) {
                 $m = eraseLine($m);
@@ -648,7 +766,12 @@ func opVar(m as Machine, num as int) {
         when 17, 18, 20, 21 {
             # text style, buffering, input stream and sound: nothing to do
         }
-        when 19 { $m = selectStream($m, signed($a), $b); }
+        when 19 {
+            if ($a == 3 and $m.nops < 2) {
+                failAt($m, "output_stream 3 needs a table");
+            }
+            $m = selectStream($m, signed($a), $b);
+        }
         when 22 {
             $m.readStore = $m.mem[$m.pc];
             $m.pc = $m.pc + 1;
@@ -703,6 +826,9 @@ func opVar(m as Machine, num as int) {
  * @return {Machine} the machine after it
  */
 func opExt(m as Machine, num as int) {
+    if ($num < len(MIN_EXT) and $m.nops < MIN_EXT[$num]) {
+        failOperands($m, "EXT", $num, MIN_EXT[$num]);
+    }
     def a as int init $m.ops[0];
     def b as int init $m.ops[1];
     match ($num) {
@@ -760,7 +886,7 @@ func opExt(m as Machine, num as int) {
         }
         when 12 {
             def can as int init 0;
-            if ($a >= 32 and $a != 127 and unicodeText($a) != "") {
+            if (unicodeText($a) != "") {
                 $can = 1;
                 if (charToZscii($m, convert.fromCodepoint($a)) != 63 or $a == 63) {
                     $can = 3;

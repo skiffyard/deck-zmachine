@@ -195,3 +195,116 @@ func testLongInstructionsCountAgainstTheLimit() {
         testing.assertTrue(strings.contains($e.message, "60000 steps"));
     }
 }
+
+/**
+ * Run a story of nothing but code and return what it fails with.
+ * @param v {int} the version
+ * @param code {list of int} the instructions
+ * @param limit {int} the instruction limit
+ * @return {string} the message, "" when the story reaches a wait
+ */
+func failureOf(v as int, code as list of int, limit as int) {
+    try {
+        run(setLimit(load(bare($v, $code)), $limit));
+    } catch (e) {
+        testing.assertEqual($e.kind, ERROR_KIND);
+        return $e.message;
+    }
+    return "";
+}
+
+func testCostlyInstructionsCountTheirWork() {
+    # each program loops over one instruction; its steps pass the limit before its count does
+    def loops as list of list of int init [
+        # restart
+        [0xb7],
+        # save_undo into global 16
+        [0xbe, 0x09, 0xff, 0x10, 0x8c, 0xff, 0xfb],
+        # split_window 200
+        [0xea, 0x7f, 200, 0x8c, 0xff, 0xfc],
+        # split_window 200 once, then erase_window 1
+        [0xea, 0x7f, 200, 0xed, 0x7f, 1, 0x8c, 0xff, 0xfc]
+    ];
+    for (def code in $loops) {
+        testing.assertTrue(strings.contains(failureOf(5, $code, 3000), "3000 steps"));
+    }
+}
+
+func testTokeniseCountsItsCharacters() {
+    def m as Machine init story(LANTERN5);
+    # 10 characters at 0x40, no room for a word
+    $m.mem[0x41] = 10;
+    $m.mem[0x60] = 0;
+    def seps as int init $m.mem[$m.dict];
+    $m = tokenise($m, 0x40, 0x60, 0, false);
+    testing.assertEqual($m.work, 10 * (1 + $seps));
+}
+
+func testOpcodesOfLaterVersionsAreIllegal() {
+    def later as list of list of int init [
+        # tokenise, check_arg_count, call_2n and piracy
+        [0xfb, 0x0f, 0, 0x40, 0, 0x40],
+        [0xff, 0x7f, 1, 0xc0],
+        [0x1a, 1, 1],
+        [0xbf, 0xc0]
+    ];
+    for (def code in $later) {
+        for (def v in [3, 4]) {
+            testing.assertTrue(strings.contains(failureOf($v, $code, 100), "illegal"));
+        }
+    }
+}
+
+func testMissingOperandsAreErrors() {
+    def short as list of list of int init [
+        # add, storew, call, encode_text and log_shift, each one operand short
+        [0xd4, 0x7f, 1, 16],
+        [0xe1, 0x5f, 0x40, 1],
+        [0xe0, 0xff, 0],
+        [0xfc, 0x57, 0x40, 1, 0],
+        [0xbe, 0x02, 0x7f, 1, 16],
+        # output_stream 3 without a table
+        [0xf3, 0x7f, 3]
+    ];
+    for (def code in $short) {
+        testing.assertTrue(strings.contains(failureOf(5, $code, 100), "needs"));
+    }
+}
+
+func testOptionalOperandsMayBeMissing() {
+    def code as list of int init [
+        # sound_effect without operands
+        0xf5,
+        0xff,
+        # scan_table without a form, two entries from 0x40
+        0xf7,
+        0x57,
+        9,
+        0x40,
+        2,
+        16,
+        0xc2,
+        # print_table without a height, tokenise without a dictionary
+        0xfe,
+        0x5f,
+        0x40,
+        1,
+        0xfb,
+        0x5f,
+        0x40,
+        0x60,
+        # call_vs 0 without arguments, then quit
+        0xe0,
+        0x7f,
+        0,
+        16,
+        0xba
+    ];
+    testing.assertEqual(failureOf(5, $code, 10000), "");
+}
+
+func testALineIsChargedToItsOwnRun() {
+    def m as Machine init started(LANTERN5);
+    $m.work = $m.limit;
+    testing.assertEqual(waiting(send($m, "look")), Wait.Line);
+}

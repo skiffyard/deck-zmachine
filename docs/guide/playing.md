@@ -7,7 +7,8 @@ import "@skiffyard/zmachine/" as zmachine;
 ## Loading
 
 `open(path)` reads a story file, `load(story)` takes its bytes. Both check the
-header and throw on anything but a version 3, 4, 5, 7 or 8 story. The file
+header and throw on anything but a version 3, 4, 5, 7 or 8 story, on a
+truncated file and on one larger than its version allows. The file
 extension does not matter: Infocom™'s `.dat` files load as well as `.z3` to
 `.z8`. Blorb files (`.zblorb`) do not; extract the `ZCOD` chunk first.
 
@@ -74,8 +75,28 @@ switch to that seed, as the Standard asks.
 
 ## A game that does not stop
 
-The instruction limit (default 50 million) stops a game that loops without
-asking for input. Printing a long string or working through a table counts by
-its length. A call may also print at most 1,048,576 characters. Past either
-limit the call throws, and the machine passed in is still the one from before
-it.
+The instruction limit (default 5 million, a minute or two of computing) stops
+a game that loops without asking for input. An instruction whose cost depends
+on its data, such as printing a long string, working through a table or
+`save_undo`, counts by its length. A call may also print at most 1,048,576
+characters. Past either limit the call throws, and the machine passed in is
+still the one from before it. Raise the limit with `setLimit` for a game whose
+turns need more.
+
+The limit counts work, not time. A host that serves untrusted stories runs the
+call in a task and gives it a deadline:
+
+```jennifer
+use task;
+
+def turn as task of zmachine.Machine init spawn {
+    return zmachine.send($m, "north");
+};
+try {
+    $m = task.waitTimeout($turn, 5000);
+} catch (e) {
+    # kind "timeout": stop the turn; $m is still the machine from before it
+    task.cancel($turn);
+    task.discard($turn);
+}
+```

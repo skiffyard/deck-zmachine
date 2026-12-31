@@ -9,7 +9,8 @@
  * Load a story file. The machine is ready but not started: `run` starts it.
  * @param story {bytes} the story file (`.z3`, `.z4`, `.z5`, `.z7`, `.z8`, or a `.dat`)
  * @return {Machine} a fresh machine, 80 columns wide
- * @throws {Error} when the file is not a story of version 3, 4, 5, 7 or 8
+ * @throws {Error} when the file is not a story of version 3, 4, 5, 7 or 8, is truncated, or is
+ *   larger than its version allows
  * @example
  *   def m as zmachine.Machine init zmachine.load(fs.readBytes("zork1.z3"));
  */
@@ -27,6 +28,8 @@ export func load(story as bytes) as Machine {
     if ($staticBase < 64 or $staticBase > len($story)) {
         fail("not a story file: static memory starts at " + hex($staticBase));
     }
+    checkSize($story, $v);
+    checkTables($story, $v);
     def shift as int init 2;
     if ($v <= 3) {
         $shift = 1;
@@ -87,6 +90,67 @@ export func load(story as bytes) as Machine {
     }
     $m = reset($m);
     return $m;
+}
+
+/**
+ * Reject a file that is larger than its version allows, or shorter than its
+ * header says.
+ * @param story {bytes} the story file
+ * @param version {int} Z-machine version
+ * @throws {Error} when the size is wrong
+ */
+func checkSize(story as bytes, version as int) {
+    def kib as int init 512;
+    if ($version <= 3) {
+        $kib = 128;
+    } elseif ($version <= 5) {
+        $kib = 256;
+    }
+    if (len($story) > $kib * 1024) {
+        fail("not a story file: version " + convert.toString($version) + " stories have at most " +
+            convert.toString($kib) + " KiB");
+    }
+    def stated as int init fileLength($story);
+    if ($stated > len($story)) {
+        fail("the story file is truncated: " + convert.toString(len($story)) + " bytes of " +
+            convert.toString($stated));
+    }
+}
+
+/**
+ * Reject a header that points outside the file.
+ * @param story {bytes} the story file
+ * @param version {int} Z-machine version
+ * @throws {Error} when a table or the first instruction is outside
+ */
+func checkTables(story as bytes, version as int) {
+    checkInside($story, "the first instruction", word($story, 0x06), 1);
+    checkInside($story, "the dictionary", word($story, 0x08), 1);
+    checkInside($story, "the object table", word($story, 0x0a), 1);
+    checkInside($story, "the global variables", word($story, 0x0c), 480);
+    checkInside($story, "the abbreviations table", word($story, 0x18), 1);
+    if ($version >= 5) {
+        checkInside($story, "the alphabet table", word($story, 0x34), 78);
+    }
+    def unicode as int init unicodeTable($story, $version);
+    checkInside($story, "the Unicode table", $unicode, 1);
+    checkInside($story, "the Unicode table", $unicode, 1 + 2 * $story[$unicode]);
+}
+
+/**
+ * Reject a table that does not lie inside the file. Address 0 stands for a
+ * table the story lacks; the header is there, so it passes.
+ * @param story {bytes} the story file
+ * @param what {string} what is at the address, for the message
+ * @param at {int} byte address
+ * @param size {int} bytes it takes at least
+ * @throws {Error} when it ends past the end of the file
+ */
+func checkInside(story as bytes, what as string, at as int, size as int) {
+    if ($at + $size > len($story)) {
+        fail("not a story file: address " + hex($at) + " of " + $what +
+            " is outside the file");
+    }
 }
 
 /**
@@ -168,7 +232,7 @@ export func seed(m as Machine, n as int) as Machine {
  * execute before it throws. Long strings and table instructions count their
  * steps against it too. Guards a host against a game stuck in a loop.
  * @param m {Machine} the machine
- * @param steps {int} the instruction budget, 1 or more; the default is 50 million
+ * @param steps {int} the instruction budget, 1 or more; the default is 5 million
  * @return {Machine} the machine with the new limit
  * @throws {Error} when `steps` is less than 1
  */
@@ -253,6 +317,9 @@ func reset(m as Machine) {
  * @return {Machine} the machine back at the start of the story
  */
 func restart(m as Machine) {
+    # a block copy: far cheaper by the byte than an instruction
+    def steps as int init len($m.story) // 16;
+    $m = charge($m, $steps);
     $m = reset($m);
     return $m;
 }
